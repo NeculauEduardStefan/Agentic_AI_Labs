@@ -33,6 +33,8 @@ class Schedule(BaseModel):
 class ScheduleWithPlan(BaseModel):
     """TODO (step 3): the same output, but give the model somewhere to plan BEFORE it writes the items.
     Hint: the model writes the fields in the order you declare them."""
+    plan: str = Field(description="Your working, written BEFORE the items: the order of the items, the start "
+                                  "and end of each, and a check of every rule and every 30-minute move")
     items: list[Item]
 
 
@@ -61,7 +63,46 @@ def check(schedule: Schedule) -> list[str]:
     #   f"{name}: cannot start at HH:MM"                   - start not in the allowed list
     #   f"{first} -> {second}: needs 30 min to move"       - consecutive items, sorted by start
     #   "outside 09:00-20:00"
-    return ["TODO: verifier not implemented"]
+    errors = []
+    names = [item.name for item in schedule.items]
+
+    # 1. Every item exactly once, and no unknown names
+    for name in RULES:
+        count = names.count(name)
+        if count != 1:
+            errors.append(f"{name} appears {count} times")
+    for name in names:
+        if name not in RULES:
+            errors.append(f"unknown item {name!r}")
+
+    # 2. Each item on its own: time format, duration, allowed start
+    timed = []  # (start, end, name) for every item whose times could be read
+    for item in schedule.items:
+        try:
+            start, end = minutes(item.start), minutes(item.end)
+        except ValueError:
+            errors.append(f"{item.name}: bad time format")
+            continue
+        timed.append((start, end, item.name))
+        if item.name not in RULES:
+            continue
+        duration, allowed = RULES[item.name]
+        if end - start != duration:
+            errors.append(f"{item.name}: lasts {end - start} min, must be {duration}")
+        if start not in allowed:
+            errors.append(f"{item.name}: cannot start at {start // 60:02d}:{start % 60:02d}")
+
+    # 3. 30 minutes to move between consecutive items, in time order
+    timed.sort()
+    for (_, prev_end, first), (next_start, _, second) in zip(timed, timed[1:]):
+        if next_start - prev_end < 30:
+            errors.append(f"{first} -> {second}: needs 30 min to move")
+
+    # 4. The whole day between 09:00 and 20:00
+    if any(start < 9 * 60 or end > 20 * 60 for start, end, _ in timed):
+        errors.append("outside 09:00-20:00")
+
+    return errors
 
 
 def sample(prompt: str, schema=Schedule, n: int = 5) -> list[tuple[Schedule | None, list[str], int]]:
@@ -78,7 +119,10 @@ def sample(prompt: str, schema=Schedule, n: int = 5) -> list[tuple[Schedule | No
 def best(samples):
     """TODO (step 2): keep only the VALID samples (no errors) and return the schedule whose first item
     starts latest (Ana hates early mornings), or None if no sample is valid."""
-    return None
+    valid = [schedule for schedule, errors, _ in samples if schedule is not None and not errors]
+    if not valid:
+        return None
+    return max(valid, key=lambda s: min(minutes(item.start) for item in s.items))
 
 
 if __name__ == "__main__":
