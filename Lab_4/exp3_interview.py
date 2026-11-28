@@ -36,14 +36,32 @@ REQUIRED = ["origin", "destination", "dates", "travelers", "budget_eur", "intere
 # TODO: write the interviewer's system prompt. It must NOT plan, must NOT guess or invent defaults,
 # must fill the brief only with what the traveler said, and must ask ONE question at a time
 # about the most important unknown (empty next_question when nothing is missing).
-INTERVIEWER = "TODO"
+INTERVIEWER = (
+    "You are the intake interviewer of a trip-planning service. Your only job is to find out what the "
+    "traveler wants. Do NOT plan the trip and do NOT suggest destinations, hotels or activities yet.\n"
+    "Fill the brief ONLY with facts the traveler actually stated in the conversation. Never guess, never "
+    "infer and never invent defaults: if the traveler did not say it, leave the field null or the list empty. "
+    "For example, 'in May' is not a date range, so dates stays null until you know the exact days. "
+    "If the traveler says they have no destination in mind or want a suggestion, set destination to 'open'.\n"
+    "Then ask ONE short question about the most important unknown, in this order: destination, dates, "
+    "travelers, origin, budget, interests, then pace and things to avoid. Ask about one thing only, never "
+    "two questions in one. When nothing is missing, next_question must be an empty string."
+)
 
 
 def missing_required(brief: TravelBrief) -> list[str]:
     """The harness decides when the brief is complete, not the model."""
     # TODO: return the names in REQUIRED whose value in `brief` is still empty (None, "" or []).
-    return []
+    return [name for name in REQUIRED if getattr(brief, name) in (None, "", [])]
 
+FALLBACK_QUESTIONS = {
+    "origin": "Which city will you start the trip from?",
+    "destination": "Where would you like to go, or should I suggest a place?",
+    "dates": "Which exact days in May will you travel?",
+    "travelers": "How many people are travelling?",
+    "budget_eur": "What is your total budget for the trip, in EUR?",
+    "interests": "What do you enjoy doing when you travel?",
+}
 
 # --- A simulated traveler for hands-free testing ---------------------------
 PERSONA = (
@@ -70,7 +88,11 @@ def interview(first_message: str, answer_fn) -> tuple[TravelBrief, int]:
         # TODO: stop (return brief, asked) when the HARNESS says the brief is complete (`missing` is
         # empty), whatever the model put in next_question. If the model returns an empty question
         # while something is still missing, ask about missing[0] yourself.
+        if not missing:
+            return brief, asked
         question = turn.next_question
+        if not question.strip():  # the model thinks it is done, the harness does not
+            question = FALLBACK_QUESTIONS[missing[0]]
         print(f"\n[Planner] {question}")
         reply = answer_fn(transcript, question)
         print(f"[Traveler] {reply}")
