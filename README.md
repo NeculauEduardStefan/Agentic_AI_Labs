@@ -26,3 +26,20 @@ lab2_ex2_hitl.py
 lab3_ex3_orchestrator.py
 lab3_ex3_orchestrator_homework.py
 test_lab_ex2.py
+
+Laboratory 4: From an Idea to an Agent
+
+Fisiere ce apartin de Lab 4:
+
+agent_core.py
+exp1_knowledge.py
+exp2_budget.py
+exp3_interview.py
+exp4_day.py
+exp5_tools.py
+Experiment_2_Table.pdf
+Experiment_4_Table.pdf
+Experiment_5_Answers.pdf
+llm.py
+test_exp4_day.py
+test_exp5_tools.py
